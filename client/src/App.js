@@ -220,23 +220,8 @@ const JKLU_STOPS = [
 // Offline fallback: the official timetable trips
 const INITIAL_SLOTS = OFFICIAL_TRIPS;
 
-// Initial mock trips
-const INITIAL_MY_TRIPS = [
-  {
-    _id: 'ticket-demo-01',
-    user: '654321098765432109876543',
-    passengerName: 'Aarav Sharma',
-    passengerRoll: '2023BTECH042',
-    passengerEmail: 'aarav.sharma@jklu.edu.in',
-    slot: INITIAL_SLOTS[0], // 1:30 PM, Route 1
-    stop: 'Mansarovar Metro Station',
-    seatNumber: 14,
-    date: new Date().toISOString().split('T')[0],
-    status: 'Confirmed',
-    bookingCode: 'JKLU-849201',
-    createdAt: new Date().toISOString()
-  }
-];
+// Initial trips (empty until the user books or server trips load)
+const INITIAL_MY_TRIPS = [];
 
 // Default driver profiles
 const BUS_DRIVERS = {
@@ -297,7 +282,7 @@ const App = () => {
   // Campus to City: the drop stop. City to Campus: the boarding stop.
   const [selectedStop, setSelectedStop] = useState('');
   const [selectedSeat, setSelectedSeat] = useState(null);
-  const [bookedSeats, setBookedSeats] = useState([3, 7, 12, 18, 22]);
+  const [bookedSeats, setBookedSeats] = useState([]);
 
   // Passenger Info (syncs automatically with currentUser)
   const [passengerName, setPassengerName] = useState(currentUser?.name || '');
@@ -339,8 +324,13 @@ const App = () => {
 
   // Trips and Active Confirmed Pass
   const [myTrips, setMyTrips] = useState(() => {
-    const saved = localStorage.getItem('jklu_my_trips');
-    return saved ? JSON.parse(saved) : INITIAL_MY_TRIPS;
+    try {
+      const saved = localStorage.getItem('jklu_my_trips');
+      const parsed = saved ? JSON.parse(saved) : [];
+      return Array.isArray(parsed) ? parsed.filter((t) => t && t._id !== 'ticket-demo-01') : [];
+    } catch {
+      return INITIAL_MY_TRIPS;
+    }
   });
   const [confirmedPass, setConfirmedPass] = useState(null);
   const [modalTrip, setModalTrip] = useState(null);
@@ -365,17 +355,25 @@ const App = () => {
   const currentUserId = currentUser?.id;
   const currentUserEmail = (currentUser?.email || '').toLowerCase();
   const refreshMyTrips = useCallback(async () => {
-    if (!currentUserId) return;
+    if (!currentUserId) {
+      setMyTrips([]);
+      return;
+    }
+    const belongsToCurrentUser = (t) =>
+      t &&
+      t._id !== 'ticket-demo-01' &&
+      (String(t.user) === String(currentUserId) ||
+        (currentUserEmail && (t.passengerEmail || '').toLowerCase() === currentUserEmail));
     try {
       const res = await axios.get(`${API_BASE}/my-trips/${currentUserId}`, { timeout: 15000 });
       const serverTrips = (Array.isArray(res.data) ? res.data : []).filter(
-        (t) => t.slot && (String(t.user) === String(currentUserId) || (t.passengerEmail || '').toLowerCase() === currentUserEmail)
+        (t) => t.slot && belongsToCurrentUser(t)
       );
-      if (serverTrips.length === 0) return;
       const byId = byIdOf(serverTrips);
       setMyTrips((prev) => {
-        const known = new Set(prev.map((t) => String(t._id)));
-        const updated = prev.map((t) => (byId.has(String(t._id)) ? { ...t, ...byId.get(String(t._id)) } : t));
+        const ownPrev = prev.filter(belongsToCurrentUser);
+        const known = new Set(ownPrev.map((t) => String(t._id)));
+        const updated = ownPrev.map((t) => (byId.has(String(t._id)) ? { ...t, ...byId.get(String(t._id)) } : t));
         return [...serverTrips.filter((t) => !known.has(String(t._id))), ...updated];
       });
       // Keep an open boarding pass in step with the server too
@@ -384,7 +382,8 @@ const App = () => {
       setConfirmedPass(syncOpenPass);
       setModalTrip(syncOpenPass);
     } catch {
-      // Server unreachable: keep showing the trips saved on this device
+      // Server unreachable: keep showing only this user's trips saved on this device
+      setMyTrips((prev) => prev.filter(belongsToCurrentUser));
     }
   }, [currentUserId, currentUserEmail]);
 
