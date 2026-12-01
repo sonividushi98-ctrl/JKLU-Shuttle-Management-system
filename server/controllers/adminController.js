@@ -4,6 +4,7 @@ const Slot = require('../models/Slot');
 const Booking = require('../models/Booking');
 const Route = require('../models/Route');
 const { memoryStore } = require('./bookingController');
+const { sendCancellationEmail } = require('../utils/mailer');
 const { broadcastScheduleCancelled } = require('../socket');
 
 const isDbConnected = () => mongoose.connection.readyState === 1;
@@ -305,9 +306,14 @@ exports.cancelSlot = async (req, res) => {
     }
 
     let cancelledCount = 0;
+    let affectedBookings = [];
     const cancellation = { date, reason, cancelledAt: new Date() };
 
     if (isDbConnected()) {
+      affectedBookings = await Booking.find({ slot: slotId, date, status: 'Confirmed' })
+        .select('passengerEmail passengerName bookingCode seatNumber')
+        .lean();
+
       // Remember the cancellation on the slot (replacing an earlier one for the same date)
       await Slot.updateOne({ _id: slotId }, { $pull: { cancelledDates: { date } } });
       await Slot.updateOne({ _id: slotId }, { $push: { cancelledDates: cancellation } });
@@ -323,9 +329,27 @@ exports.cancelSlot = async (req, res) => {
         if (slotIdOf(b) === slotId && b.date === date && b.status === 'Confirmed') {
           b.status = 'Cancelled';
           b.cancelReason = reason;
+          affectedBookings.push(b);
           cancelledCount += 1;
         }
       });
+    }
+
+    if (affectedBookings.length > 0) {
+      Promise.allSettled(
+        affectedBookings.map(b =>
+          sendCancellationEmail({
+            to: b.passengerEmail,
+            passengerName: b.passengerName,
+            bookingCode: b.bookingCode,
+            seatNumber: b.seatNumber,
+            date,
+            slotTime: slot.time,
+            routeName: slot.routeName,
+            reason,
+          })
+        )
+      ).catch(err => console.warn('[Mailer] Cancellation email error:', err.message));
     }
 
     // Broadcast schedule cancellation to real-time clients in that schedule room
