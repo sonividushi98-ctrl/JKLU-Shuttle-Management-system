@@ -28,7 +28,7 @@ The shuttle operates directly from **JKLU Campus (Main Gate 1, near Saraswati St
 - **Campus Domain Verification**: Enforces official `@jklu.edu.in` university emails for student and faculty access.
 - **"Remember Me" Device Persistence**: Keeps students logged in across reloads, browser restarts, and daily commutes so you **never have to sign up or log in daily**.
 - **Auto-Filled Passenger Details**: Automatically populates Name, Roll Number, and Email directly into shuttle reservations.
-- **1-Tap Quick Demo Login**: One-click student login for rapid demonstration (`Aarav Sharma - 2023BTECH042`).
+- **Role-Based Access**: Supports both Student and Admin (`@jklu.edu.in`) accounts with JWT verification.
 
 ### 2. 📡 Real-Time Live Bus GPS Tracking
 - **Immediate Post-Booking Launch**: Instant high-visibility button right after receiving your Boarding Pass to track your specific bus live.
@@ -67,6 +67,15 @@ The shuttle operates directly from **JKLU Campus (Main Gate 1, near Saraswati St
   - Print/Save Pass and cancellation management.
 - **Offline & Graceful Fallback**: Works seamlessly online with the Express/MongoDB backend or standalone in offline mode without breaking.
 
+### 7. 📧 Automated Email Notifications (Nodemailer & Brevo HTTPS API)
+- **Booking Confirmation Emails**: Automatically sends a confirmation email with booking code, route, date/time, stop, and seat number when a seat is booked.
+- **Cancellation Emails**: Automatically notifies affected passengers by email when either a student cancels a booking or an admin cancels a shuttle schedule.
+- **Cloud-Ready Hybrid Mailer**: Uses `BREVO_API_KEY` / `RESEND_API_KEY` over HTTPS (port `443`) for cloud hosts like Render's free tier (which block SMTP ports), with `nodemailer` SMTP (`SMTP_SERVICE`, `SMTP_USER`, `SMTP_PASS`) for local development.
+
+### 8. 🛠️ Admin Dashboard & Pass Management
+- **Protected Admin Portal (`/admin/dashboard`)**: View seat load across all scheduled shuttles by date, create extra shuttle trips, cancel shuttles with a mandatory reason, and inspect daily passenger manifests.
+- **Delete Cancelled Passes**: Students can delete old cancelled passes directly from **My Campus Shuttle Passes** (`DELETE /api/bookings/cancelled/:bookingId`) to keep their pass wallet clean.
+
 ---
 
 ## 🛠️ Quick Start Guide
@@ -79,6 +88,8 @@ npm install
 npm run dev # or npm start
 ```
 *Server runs at `http://localhost:5000` with automated seeded slots, JWT auth, and offline memory fallback.*
+
+Copy `server/.env.example` to `server/.env` and configure `MONGODB_URI`, `JWT_SECRET`, and optional email settings (`BREVO_API_KEY` or `SMTP_*` + `MAIL_FROM`). For Render deployment, set `REACT_APP_API_URL` on the frontend static site to your backend Web Service URL.
 
 ### 2. Start the Frontend Client
 
