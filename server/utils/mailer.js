@@ -54,12 +54,92 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+function parseSender() {
+  const raw = (process.env.MAIL_FROM || '').trim();
+  const match = raw.match(/^(?:"?([^"<]+)"?\s*)?<([^>]+@[^>]+)>$/);
+  if (match) {
+    return {
+      name: (match[1] || 'JKLU Shuttle').trim(),
+      email: match[2].trim(),
+    };
+  }
+  const email = raw.includes('@') ? raw : (process.env.SMTP_USER || '').trim();
+  return { name: 'JKLU Shuttle', email };
+}
+
+async function sendViaBrevo({ to, subject, html, text }) {
+  const sender = parseSender();
+  if (!sender.email) {
+    throw new Error('BREVO_API_KEY requires MAIL_FROM or SMTP_USER to contain a verified sender email');
+  }
+
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'accept': 'application/json',
+      'content-type': 'application/json',
+      'api-key': process.env.BREVO_API_KEY,
+    },
+    body: JSON.stringify({
+      sender,
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+      textContent: text,
+    }),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || `Brevo HTTP ${res.status}`);
+  }
+
+  console.log(`[Mailer] Sent via Brevo "${subject}" to ${to} (${data.messageId || 'ok'})`);
+  return { skipped: false, provider: 'brevo', messageId: data.messageId };
+}
+
+async function sendViaResend({ to, subject, html, text }) {
+  const sender = parseSender();
+  const from = sender.email ? `${sender.name} <${sender.email}>` : 'JKLU Shuttle <onboarding@resend.dev>';
+
+  const res = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'authorization': `Bearer ${process.env.RESEND_API_KEY}`,
+    },
+    body: JSON.stringify({
+      from,
+      to: [to],
+      subject,
+      html,
+      text,
+    }),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || `Resend HTTP ${res.status}`);
+  }
+
+  console.log(`[Mailer] Sent via Resend "${subject}" to ${to} (${data.id || 'ok'})`);
+  return { skipped: false, provider: 'resend', messageId: data.id };
+}
+
 async function sendMailSafely({ to, subject, html, text }) {
   if (!to) return { skipped: true, reason: 'missing_recipient' };
 
+  if (process.env.BREVO_API_KEY) {
+    return sendViaBrevo({ to, subject, html, text });
+  }
+
+  if (process.env.RESEND_API_KEY) {
+    return sendViaResend({ to, subject, html, text });
+  }
+
   const transporter = getTransporter();
   if (!transporter) {
-    console.log(`[Mailer] SMTP not configured; skipping "${subject}" to ${to}`);
+    console.log(`[Mailer] Email provider not configured; skipping "${subject}" to ${to}`);
     return { skipped: true, reason: 'smtp_not_configured' };
   }
 
@@ -72,7 +152,7 @@ async function sendMailSafely({ to, subject, html, text }) {
   });
 
   console.log(`[Mailer] Sent "${subject}" to ${to} (${info.messageId})`);
-  return { skipped: false, messageId: info.messageId };
+  return { skipped: false, provider: 'smtp', messageId: info.messageId };
 }
 
 /**
