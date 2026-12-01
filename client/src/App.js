@@ -54,8 +54,9 @@ import './App.css';
 import './Admin.css';
 import './Trips.css';
 
-const API_BASE = 'http://localhost:5000/api/bookings';
-const AUTH_API = 'http://localhost:5000/api/auth';
+const SERVER_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+const API_BASE = `${SERVER_URL}/api/bookings`;
+const AUTH_API = `${SERVER_URL}/api/auth`;
 
 const navigateTo = (path) => {
   window.history.pushState({}, '', path);

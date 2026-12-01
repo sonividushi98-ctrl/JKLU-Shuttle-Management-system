@@ -2,7 +2,8 @@ import axios from 'axios';
 import { getStoredToken } from './session';
 
 // All /api/admin routes need an Admin's JWT in the Authorization header.
-const adminApi = axios.create({ baseURL: 'http://localhost:5000/api/admin', timeout: 8000 });
+const SERVER_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+const adminApi = axios.create({ baseURL: `${SERVER_URL}/api/admin`, timeout: 8000 });
 
 adminApi.interceptors.request.use((config) => {
   const token = getStoredToken();
