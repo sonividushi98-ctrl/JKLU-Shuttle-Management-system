@@ -455,6 +455,29 @@ exports.cancelBooking = async (req, res) => {
   }
 };
 
+exports.deleteCancelledBooking = async (req, res) => {
+  try {
+    const { bookingId } = req.params;
+
+    if (isDbConnected() && mongoose.isValidObjectId(bookingId)) {
+      const deleted = await Booking.findOneAndDelete({ _id: bookingId, status: 'Cancelled' });
+      if (!deleted) {
+        return res.status(404).json({ message: 'Cancelled booking not found' });
+      }
+      return res.json({ message: 'Cancelled pass deleted', bookingId });
+    }
+
+    const idx = memoryBookings.findIndex(b => b._id === bookingId && b.status === 'Cancelled');
+    if (idx === -1) {
+      return res.status(404).json({ message: 'Cancelled booking not found' });
+    }
+    memoryBookings.splice(idx, 1);
+    return res.json({ message: 'Cancelled pass deleted', bookingId });
+  } catch (err) {
+    res.status(500).json({ message: 'Server error deleting cancelled booking', error: err.message });
+  }
+};
+
 exports.getLiveTracking = async (req, res) => {
   try {
     const { busNumber } = req.params;

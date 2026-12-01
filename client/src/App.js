@@ -25,7 +25,8 @@ import {
   LogIn,
   LogOut,
   ShieldCheck,
-  AlertTriangle
+  AlertTriangle,
+  Trash2
 } from 'lucide-react';
 import { getStoredToken, clearStoredAuth } from './api/session';
 import SignOutConfirm from './SignOutConfirm';
@@ -740,6 +741,22 @@ const App = () => {
     // Release seat in current view if matching schedule
     if (tripToCancel?.seatNumber) {
       setBookedSeats(prev => prev.filter(s => s !== Number(tripToCancel.seatNumber)));
+    }
+  };
+
+  // Permanently remove a cancelled pass from My Passes (and database)
+  const handleDeleteCancelledTrip = async (tripId) => {
+    try {
+      await axios.delete(`${API_BASE}/cancelled/${tripId}`, { timeout: 15000 });
+    } catch {
+      // Offline / local-only pass: still remove from this device
+    }
+    setMyTrips(prev => prev.filter(t => String(t._id) !== String(tripId)));
+    if (confirmedPass && String(confirmedPass._id) === String(tripId)) {
+      setConfirmedPass(null);
+    }
+    if (modalTrip && String(modalTrip._id) === String(tripId)) {
+      setModalTrip(null);
     }
   };
 
@@ -2134,12 +2151,21 @@ const App = () => {
                         <span>View Pass</span>
                       </button>
 
-                      {trip.status === 'Confirmed' && (
+                      {trip.status === 'Confirmed' ? (
                         <button
                           onClick={() => handleCancelBooking(trip._id)}
                           style={{ background: 'none', border: 'none', color: '#EF4444', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', padding: '6px' }}
                         >
                           Cancel
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleDeleteCancelledTrip(trip._id)}
+                          title="Delete cancelled pass"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', background: 'none', border: 'none', color: '#64748B', fontSize: '0.78rem', fontWeight: 700, cursor: 'pointer', padding: '6px' }}
+                        >
+                          <Trash2 size={14} />
+                          <span>Delete</span>
                         </button>
                       )}
                     </div>
