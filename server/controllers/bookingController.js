@@ -4,6 +4,7 @@ const Booking = require('../models/Booking');
 const Route = require('../models/Route');
 const { OFFICIAL_TRIPS } = require('../data/officialTrips');
 const defaultRoutes = require('../data/defaultRoutes');
+const { sendBookingConfirmationEmail } = require('../utils/mailer');
 const { broadcastSeatBooked, broadcastSeatCancelled } = require('../socket');
 
 // Official JKLU 3 Shuttle Stops
@@ -269,6 +270,17 @@ exports.createBooking = async (req, res) => {
         booking: populated
       });
 
+      sendBookingConfirmationEmail({
+        to: populated.passengerEmail,
+        passengerName: populated.passengerName,
+        bookingCode: populated.bookingCode,
+        seatNumber: populated.seatNumber,
+        stop: populated.stop,
+        date: populated.date,
+        slotTime: populated.slot?.time,
+        routeName: populated.slot?.routeName,
+      }).catch(err => console.warn('[Mailer] Booking email error:', err.message));
+
       return res.status(201).json({ message: 'Shuttle seat booked successfully!', booking: populated });
     }
 
@@ -316,6 +328,17 @@ exports.createBooking = async (req, res) => {
       bookedSeats: memBooked,
       booking: memBooking
     });
+
+    sendBookingConfirmationEmail({
+      to: memBooking.passengerEmail,
+      passengerName: memBooking.passengerName,
+      bookingCode: memBooking.bookingCode,
+      seatNumber: memBooking.seatNumber,
+      stop: memBooking.stop,
+      date: memBooking.date,
+      slotTime: targetSlot?.time,
+      routeName: targetSlot?.routeName,
+    }).catch(err => console.warn('[Mailer] Booking email error:', err.message));
 
     return res.status(201).json({ message: 'Shuttle seat booked successfully!', booking: memBooking });
   } catch (err) {
