@@ -297,7 +297,7 @@ const App = () => {
   const [selectedStop, setSelectedStop] = useState('');
   const [selectedSeat, setSelectedSeat] = useState(null);
   const [bookedSeats, setBookedSeats] = useState([3, 7, 12, 18, 22]);
-  
+
   // Passenger Info (syncs automatically with currentUser)
   const [passengerName, setPassengerName] = useState(currentUser?.name || '');
   const [passengerRoll, setPassengerRoll] = useState(currentUser?.rollNumber || '');
@@ -335,7 +335,7 @@ const App = () => {
       setPassengerEmail(currentUser.email || 'student@jklu.edu.in');
     }
   }, [currentUser]);
-  
+
   // Trips and Active Confirmed Pass
   const [myTrips, setMyTrips] = useState(() => {
     const saved = localStorage.getItem('jklu_my_trips');
@@ -343,11 +343,16 @@ const App = () => {
   });
   const [confirmedPass, setConfirmedPass] = useState(null);
   const [modalTrip, setModalTrip] = useState(null);
-  
+
   // Server connection status
   const [isServerOnline, setIsServerOnline] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState('');
+  const ownBookingRef = useRef(null);
+  const stepRef = useRef(1);
+  useEffect(() => {
+    stepRef.current = step;
+  }, [step]);
 
   // ==========================================
   // ADMIN ROLE & ADMIN CANCELLATIONS
@@ -471,7 +476,7 @@ const App = () => {
     const existing = myTrips
       .filter(t => (t.slot?._id === slotId || t.slotId === slotId) && t.date === date && t.status === 'Confirmed')
       .map(t => t.seatNumber);
-    
+
     const seed = (slotId?.charCodeAt?.(slotId.length - 1) || 5) % 4;
     const baseOccupied = [2, 5 + seed, 11, 16 + seed, 23];
     const combined = Array.from(new Set([...baseOccupied, ...existing]));
@@ -501,14 +506,29 @@ const App = () => {
           return prev.includes(data.seatNumber) ? prev : [...prev, data.seatNumber];
         });
 
-        // Deselect seat if this student was currently selecting the newly-booked seat
-        setSelectedSeat((currentSeat) => {
-          if (currentSeat === data.seatNumber) {
-            setBookingError(`Seat #${data.seatNumber} was just booked by another student. Please pick another seat.`);
-            return null;
-          }
-          return currentSeat;
-        });
+        const isOwnUser =
+          Boolean(data.booking?.user && currentUser?.id) &&
+          String(data.booking.user) === String(currentUser.id);
+        const isOwnPending =
+          ownBookingRef.current &&
+          String(ownBookingRef.current.slotId) === slotId &&
+          String(ownBookingRef.current.date) === date &&
+          Number(ownBookingRef.current.seatNumber) === Number(data.seatNumber);
+
+        if (isOwnPending) {
+          ownBookingRef.current = null;
+        }
+
+        // Deselect seat only if another student booked it while we were still selecting
+        if (!isOwnUser && !isOwnPending && stepRef.current !== 4) {
+          setSelectedSeat((currentSeat) => {
+            if (currentSeat === data.seatNumber) {
+              setBookingError(`Seat #${data.seatNumber} was just booked by another student. Please pick another seat.`);
+              return null;
+            }
+            return currentSeat;
+          });
+        }
       }
     };
 
@@ -615,6 +635,12 @@ const App = () => {
     }
 
     setIsSubmitting(true);
+    setBookingError('');
+    ownBookingRef.current = {
+      slotId: selectedSlot._id,
+      date: selectedDate,
+      seatNumber: selectedSeat,
+    };
     const bookingPayload = {
       userId: currentUser.id,
       slotId: selectedSlot._id,
@@ -634,9 +660,11 @@ const App = () => {
       setBookedSeats(prev => [...prev, selectedSeat]);
       setTrackingBus(selectedSlot.busNumber || 'RJ 14 PA 2024');
       setTrackingTrip(newBooking);
+      stepRef.current = 4;
       setStep(4);
       window.scrollTo({ top: 100, behavior: 'smooth' });
     } catch (err) {
+      ownBookingRef.current = null;
       if (err.response) {
         // The server refused the booking (seat already taken, shuttle cancelled, ...):
         // show its message and refresh what changed instead of issuing a pass
@@ -1950,7 +1978,7 @@ const App = () => {
                     const stepThreshold = (idx / Math.max(1, activeCorridorStops.length - 1)) * 100;
                     const isCompleted = trackingProgress >= stepThreshold;
                     const isUserStop = (selectedStop && selectedStop.toLowerCase() === st.name.toLowerCase()) ||
-                                      (trackingTrip?.stop && trackingTrip.stop.toLowerCase() === st.name.toLowerCase());
+                      (trackingTrip?.stop && trackingTrip.stop.toLowerCase() === st.name.toLowerCase());
                     return (
                       <div
                         key={st.name + idx}
