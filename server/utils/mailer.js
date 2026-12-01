@@ -2,9 +2,17 @@ const nodemailer = require('nodemailer');
 
 let cachedTransporter = null;
 
+function resolveSmtpService() {
+  if (process.env.SMTP_SERVICE) return process.env.SMTP_SERVICE;
+  if (!process.env.SMTP_HOST && (process.env.SMTP_USER || '').toLowerCase().endsWith('@gmail.com')) {
+    return 'gmail';
+  }
+  return null;
+}
+
 function isMailerConfigured() {
   return Boolean(
-    (process.env.SMTP_HOST || process.env.SMTP_SERVICE) &&
+    (process.env.SMTP_HOST || resolveSmtpService()) &&
     process.env.SMTP_USER &&
     process.env.SMTP_PASS
   );
@@ -14,9 +22,10 @@ function getTransporter() {
   if (cachedTransporter) return cachedTransporter;
   if (!isMailerConfigured()) return null;
 
-  const transportConfig = process.env.SMTP_SERVICE
+  const service = resolveSmtpService();
+  const transportConfig = service
     ? {
-        service: process.env.SMTP_SERVICE,
+        service,
         auth: {
           user: process.env.SMTP_USER,
           pass: process.env.SMTP_PASS,
@@ -62,6 +71,7 @@ async function sendMailSafely({ to, subject, html, text }) {
     html,
   });
 
+  console.log(`[Mailer] Sent "${subject}" to ${to} (${info.messageId})`);
   return { skipped: false, messageId: info.messageId };
 }
 
