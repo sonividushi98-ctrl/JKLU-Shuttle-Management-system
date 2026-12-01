@@ -54,7 +54,7 @@ import './App.css';
 import './Admin.css';
 import './Trips.css';
 
-const SERVER_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+const SERVER_URL = (process.env.REACT_APP_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
 const API_BASE = `${SERVER_URL}/api/bookings`;
 const AUTH_API = `${SERVER_URL}/api/auth`;
 
@@ -310,7 +310,7 @@ const App = () => {
     const token = getStoredToken();
     if (!token) return;
     axios
-      .get(`${AUTH_API}/me`, { headers: { Authorization: `Bearer ${token}` }, timeout: 3000 })
+      .get(`${AUTH_API}/me`, { headers: { Authorization: `Bearer ${token}` }, timeout: 15000 })
       .then((res) => setCurrentUser(res.data))
       .catch((err) => {
         if (err.response) {
@@ -367,7 +367,7 @@ const App = () => {
   const refreshMyTrips = useCallback(async () => {
     if (!currentUserId) return;
     try {
-      const res = await axios.get(`${API_BASE}/my-trips/${currentUserId}`, { timeout: 4000 });
+      const res = await axios.get(`${API_BASE}/my-trips/${currentUserId}`, { timeout: 15000 });
       const serverTrips = (Array.isArray(res.data) ? res.data : []).filter(
         (t) => t.slot && (String(t.user) === String(currentUserId) || (t.passengerEmail || '').toLowerCase() === currentUserEmail)
       );
@@ -443,7 +443,7 @@ const App = () => {
   // Fetch slots from API with graceful fallback
   const fetchSlots = useCallback(async () => {
     try {
-      const res = await axios.get(`${API_BASE}/slots`, { timeout: 2500 });
+      const res = await axios.get(`${API_BASE}/slots`, { timeout: 15000 });
       if (res.data && res.data.length > 0) {
         setSlots(res.data);
         setIsServerOnline(true);
@@ -465,7 +465,7 @@ const App = () => {
   // Fetch booked seats when a slot or date changes
   const fetchBookedSeats = useCallback(async (slotId, date) => {
     try {
-      const res = await axios.get(`${API_BASE}/slots/${slotId}/booked-seats?date=${date}`, { timeout: 2000 });
+      const res = await axios.get(`${API_BASE}/slots/${slotId}/booked-seats?date=${date}`, { timeout: 15000 });
       if (res.data && Array.isArray(res.data.bookedSeats)) {
         setBookedSeats(res.data.bookedSeats);
         return;
@@ -654,7 +654,7 @@ const App = () => {
     };
 
     try {
-      const res = await axios.post(`${API_BASE}/book`, bookingPayload, { timeout: 3000 });
+      const res = await axios.post(`${API_BASE}/book`, bookingPayload, { timeout: 15000 });
       const newBooking = res.data.booking;
       setConfirmedPass(newBooking);
       setMyTrips(prev => [newBooking, ...prev]);
@@ -722,7 +722,7 @@ const App = () => {
     }
 
     try {
-      await axios.post(`${API_BASE}/cancel/${tripId}`, {}, { timeout: 3000 });
+      await axios.post(`${API_BASE}/cancel/${tripId}`, {}, { timeout: 15000 });
     } catch (err) {
       if (err.response?.data?.message) {
         alert(err.response.data.message);
@@ -782,7 +782,7 @@ const App = () => {
         rememberMe: authRememberMe
       };
 
-      const res = await axios.post(endpoint, payload, { timeout: 3500 });
+      const res = await axios.post(endpoint, payload, { timeout: 15000 });
       const user = res.data.user;
       const token = res.data.token;
 
