@@ -299,16 +299,17 @@ const App = () => {
       .get(`${AUTH_API}/me`, { headers: { Authorization: `Bearer ${token}` }, timeout: 15000 })
       .then((res) => setCurrentUser(res.data))
       .catch((err) => {
-        if (err.response) {
+        const status = err.response?.status;
+        if (status === 401 || status === 404) {
           clearStoredAuth();
           setCurrentUser(null);
         }
-        // No response means the server is unreachable; keep the session until it can be checked.
+        // Transient 5xx / network errors (e.g. Render wake-up) keep the saved session.
       });
   }, []);
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('admin') === '1') {
+    if (new URLSearchParams(window.location.search).get('admin') === '1' && !getStoredToken()) {
       setShowAuthModal(true);
       setAuthMode('login');
     }
@@ -803,14 +804,13 @@ const App = () => {
       const token = res.data.token;
 
       // Handle "Remember Me": localStorage = persistent across days; sessionStorage = single session
+      clearStoredAuth();
       if (authRememberMe) {
         localStorage.setItem('jklu_auth_token', token);
         localStorage.setItem('jklu_auth_user', JSON.stringify(user));
-        sessionStorage.removeItem('jklu_auth_user');
       } else {
         sessionStorage.setItem('jklu_auth_token', token);
         sessionStorage.setItem('jklu_auth_user', JSON.stringify(user));
-        localStorage.removeItem('jklu_auth_user');
       }
 
       setCurrentUser(user);
