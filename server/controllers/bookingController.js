@@ -4,7 +4,7 @@ const Booking = require('../models/Booking');
 const Route = require('../models/Route');
 const { OFFICIAL_TRIPS } = require('../data/officialTrips');
 const defaultRoutes = require('../data/defaultRoutes');
-const { sendBookingConfirmationEmail } = require('../utils/mailer');
+const { sendBookingConfirmationEmail, sendCancellationEmail } = require('../utils/mailer');
 const { broadcastSeatBooked, broadcastSeatCancelled } = require('../socket');
 
 // Official JKLU 3 Shuttle Stops
@@ -370,7 +370,7 @@ exports.cancelBooking = async (req, res) => {
     const { bookingId } = req.params;
 
     if (isDbConnected() && mongoose.isValidObjectId(bookingId)) {
-      const booking = await Booking.findById(bookingId);
+      const booking = await Booking.findById(bookingId).populate('slot');
       if (!booking) {
         return res.status(404).json({ message: 'Booking not found' });
       }
@@ -380,9 +380,11 @@ exports.cancelBooking = async (req, res) => {
       booking.status = 'Cancelled';
       await booking.save();
 
+      const slotId = booking.slot?._id || booking.slot;
+
       // Retrieve updated confirmed booked seats for this schedule
       const remainingBookings = await Booking.find({
-        slot: booking.slot,
+        slot: slotId,
         date: booking.date,
         status: 'Confirmed'
       }).select('seatNumber');
@@ -390,12 +392,23 @@ exports.cancelBooking = async (req, res) => {
 
       // Broadcast real-time Socket.IO event ONLY after successful MongoDB cancellation
       broadcastSeatCancelled({
-        slotId: booking.slot,
+        slotId,
         date: booking.date,
         seatNumber: booking.seatNumber,
         bookedSeats,
         bookingId: booking._id
       });
+
+      sendCancellationEmail({
+        to: booking.passengerEmail,
+        passengerName: booking.passengerName,
+        bookingCode: booking.bookingCode,
+        seatNumber: booking.seatNumber,
+        date: booking.date,
+        slotTime: booking.slot?.time,
+        routeName: booking.slot?.routeName,
+        reason: 'Cancelled by passenger',
+      }).catch(err => console.warn('[Mailer] Cancellation email error:', err.message));
 
       return res.json({ message: 'Booking cancelled successfully', booking });
     }
@@ -421,6 +434,17 @@ exports.cancelBooking = async (req, res) => {
         bookedSeats: memBooked,
         bookingId: memoryBookings[idx]._id
       });
+
+      sendCancellationEmail({
+        to: memoryBookings[idx].passengerEmail,
+        passengerName: memoryBookings[idx].passengerName,
+        bookingCode: memoryBookings[idx].bookingCode,
+        seatNumber,
+        date,
+        slotTime: memoryBookings[idx].slot?.time,
+        routeName: memoryBookings[idx].slot?.routeName,
+        reason: 'Cancelled by passenger',
+      }).catch(err => console.warn('[Mailer] Cancellation email error:', err.message));
 
       return res.json({ message: 'Booking cancelled successfully', booking: memoryBookings[idx] });
     }
