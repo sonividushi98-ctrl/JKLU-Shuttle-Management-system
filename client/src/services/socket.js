@@ -1,7 +1,7 @@
 import { io } from 'socket.io-client';
 
 const SOCKET_SERVER_URL = process.env.REACT_APP_SOCKET_URL || 'http://localhost:5000';
-
+// this is socket.js file
 let socket = null;
 
 export const getSocket = () => {
