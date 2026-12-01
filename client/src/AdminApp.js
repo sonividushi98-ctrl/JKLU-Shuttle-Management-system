@@ -19,7 +19,8 @@ import { clearStoredAuth, getStoredToken } from './api/session';
 import SignOutConfirm from './SignOutConfirm';
 import './Admin.css';
 
-const AUTH_API = 'http://localhost:5000/api/auth';
+const SERVER_URL = (process.env.REACT_APP_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
+const AUTH_API = `${SERVER_URL}/api/auth`;
 
 const AdminApp = () => {
   const navigate = useNavigate();
@@ -40,7 +41,7 @@ const AdminApp = () => {
     axios
       .get(`${AUTH_API}/me`, {
         headers: { Authorization: `Bearer ${token}` },
-        timeout: 3000
+        timeout: 15000
       })
       .then((response) => {
         if (response.data?.role !== 'Admin') {

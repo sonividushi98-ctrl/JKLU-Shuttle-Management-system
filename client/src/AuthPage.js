@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { LogIn, UserPlus, Mail, Lock, User as UserIcon, IdCard, ArrowRight } from 'lucide-react';
 
+const SERVER_URL = (process.env.REACT_APP_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
+
 const AuthPage = ({ onAuthSuccess, authMode, setAuthMode }) => {
   const [formData, setFormData] = useState({
     name: '',
@@ -27,7 +29,7 @@ const AuthPage = ({ onAuthSuccess, authMode, setAuthMode }) => {
 
     try {
       const endpoint = authMode === 'login' ? '/login' : '/signup';
-      const response = await fetch(`http://localhost:5000/api/auth${endpoint}`, {
+      const response = await fetch(`${SERVER_URL}/api/auth${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
